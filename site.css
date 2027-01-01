@@ -51,10 +51,19 @@ li b { display: block; font-size: 22px; letter-spacing: -.02em; margin-bottom: 6
 li b::before { content: counter(n) ". "; }
 #install .button { background: #000; color: #fff; }
 #install .button:hover { background: #2b2100; }
-#know dl { grid-template-columns: repeat(3, 1fr); margin-top: 40px; }
-#know dd { color: #b8b8b8; }
-details { margin-top: 48px; color: #b8b8b8; }
-summary { cursor: pointer; padding: 10px 0; font-weight: 600; color: #fff; }
+/* The same blocks as the faders */
+#know dl { grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 40px; }
+#know dl div { display: flex; flex-direction: column; justify-content: flex-end; min-height: 210px; padding: 22px; border-radius: 22px; background: var(--c); color: var(--t, #0c0c0c); }
+#know dt { font-size: 23px; line-height: 1.15; }
+#know div:nth-child(1) { --c: #2fb574; }
+#know div:nth-child(2) { --c: #12b0d6; }
+#know div:nth-child(3) { --c: #3e63dd; --t: #fff; }
+#know div:nth-child(4) { --c: #f97a1f; }
+#know div:nth-child(5) { --c: #9bd52f; }
+#know div:nth-child(6) { --c: #8e4ec6; --t: #fff; }
+details { margin-top: 28px; color: #b8b8b8; }
+details code { display: block; padding: 14px 16px; border-radius: 12px; background: #1c1c1c; color: #fff; }
+summary { cursor: pointer; padding: 12px 0; font-weight: 600; color: #fff; }
 code { overflow-wrap: anywhere; font-size: 14px; }
 footer { display: flex; justify-content: space-between; align-items: center; padding-block: 28px; box-shadow: 0 -1px #2b2b2b; }
 
@@ -79,6 +88,8 @@ footer { display: flex; justify-content: space-between; align-items: center; pad
   .bar { flex-wrap: wrap; gap: 10px; }
   #play { width: 100%; }
   ol, dl { grid-template-columns: 1fr !important; gap: 26px; }
+  #know dl { gap: 8px; }
+  #know dl div { min-height: 0; padding: 18px; border-radius: 16px; }
 }
 @media (max-width: 400px) { nav a { padding: 10px 8px; font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
