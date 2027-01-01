@@ -11,7 +11,7 @@ const RATE = 44100;
 const BEAT = Math.round((RATE * 60) / 104);
 const LENGTH = BEAT * 16; // four bars
 
-const sideways = matchMedia("(max-width: 720px)");
+const sideways = matchMedia("(max-width: 720px), (pointer: coarse) and (max-height: 500px)"); // as in site.css
 let ctx, gains, meters, sources, frame;
 
 const faders = PARTS.map(([name, colour, text, start], i) => {
@@ -54,6 +54,8 @@ const faders = PARTS.map(([name, colour, text, start], i) => {
   document.getElementById("faders").append(node);
   return fader;
 });
+
+sideways.onchange = () => faders.forEach((fader) => fader.set(fader.value));
 
 /* ---- The loop: Am, F, C, G ---- */
 const pitch = (note) => 440 * 2 ** ((note - 69) / 12);
@@ -112,10 +114,17 @@ function render(part) {
       }
     }
   }
-  const buffer = ctx.createBuffer(1, LENGTH, RATE);
-  buffer.copyToChannel(out, 0);
-  return buffer;
+  return out;
 }
+
+// Made one at a time while the page is idle, so pressing Play is instant.
+const loops = [];
+function prepare() {
+  if (loops.length === PARTS.length) return;
+  loops.push(render(PARTS[loops.length][0]));
+  setTimeout(prepare, 60);
+}
+addEventListener("load", () => setTimeout(prepare, 400));
 
 const button = document.getElementById("play");
 let buffers;
@@ -124,7 +133,11 @@ function start() {
   ctx ??= new AudioContext();
   ctx.resume();
   if (!buffers) {
-    buffers = PARTS.map(([name]) => render(name));
+    buffers = PARTS.map(([name], i) => {
+      const buffer = ctx.createBuffer(1, LENGTH, RATE);
+      buffer.copyToChannel((loops[i] ??= render(name)), 0);
+      return buffer;
+    });
     const limiter = ctx.createDynamicsCompressor();
     limiter.connect(ctx.destination);
     gains = PARTS.map((_, i) => {
