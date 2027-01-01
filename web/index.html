@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Unweave: split any song in your browser</title>
+<meta name="description" content="Split a song into vocals, drums, bass, lead guitar, rhythm guitar and the rest. Free, nothing to install, and your song never leaves your device.">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="../icon.svg">
+<link rel="apple-touch-icon" href="../phone-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="start">
+  <h1>Split any song</h1>
+  <p>Six parts, made right on this device. Free, and your song never leaves it.</p>
+  <section id="resume" hidden><div><b></b><span></span></div><button type="button" class="go">Continue</button><button type="button" class="drop">Remove</button></section>
+  <div class="tiles" aria-hidden="true"></div>
+  <fieldset><legend>How much</legend>
+    <label><input type="radio" name="length" id="len-all" value="all" checked><span>Whole song</span></label>
+    <label><input type="radio" name="length" id="len-30" value="30"><span>First 30 seconds</span></label>
+  </fieldset>
+  <fieldset><legend>Quality</legend>
+    <label><input type="radio" name="size" id="q-light" value="light" checked><span>Standard</span></label>
+    <label><input type="radio" name="size" id="q-full" value="full"><span>Better, for strong devices</span></label>
+  </fieldset>
+  <label class="pick"><input type="file" id="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg"><span>Choose a song</span></label>
+  <p id="error" role="alert"></p>
+  <section id="songs" hidden><h2>Your songs</h2><ul></ul></section>
+  <p class="fine">The first song downloads about 82 MB, once. Keep this page open and the screen on while it works. On a PC, the <a href="../">Windows app</a> does more.</p>
+  <p class="fine">Splits with <a href="https://github.com/adefossez/demucs">Demucs</a> by Alexandre Défossez and Meta, in its six-part version. This page is free and not for profit. <a href="licences.txt">Licences</a></p>
+</main>
+
+<main id="work" hidden>
+  <h1 id="doing" role="status"></h1>
+  <p id="detail"></p>
+  <div class="bars" aria-hidden="true"></div>
+  <p class="big"><b id="percent">0%</b><span id="left"></span></p>
+  <button id="cancel" type="button">Stop</button>
+</main>
+
+<main id="deck" hidden>
+  <header><div><h1 id="name"></h1><p id="result"></p></div><button id="again" type="button">Songs</button></header>
+  <div id="faders"></div>
+  <footer>
+    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the song">
+    <div class="controls"><span id="time">0:00</span><button id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24"><path/></svg></button><button id="save" type="button">Save</button></div>
+  </footer>
+</main>
+
+<dialog id="saver" aria-labelledby="saver-title">
+  <h2 id="saver-title">Save as WAV</h2>
+  <div class="list"></div>
+  <p id="saver-note" role="status"></p>
+  <button id="report" type="button">Copy speed report</button>
+  <button id="saver-close" type="button">Close</button>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
