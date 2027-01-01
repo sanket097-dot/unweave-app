@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unweave: pull any song apart</title>
+<meta name="description" content="A Windows app that splits a song into vocals, drums, bass, guitars and more, then gives you the faders. It runs on your own computer.">
+<meta property="og:title" content="Unweave: pull any song apart">
+<meta property="og:description" content="Split a song into vocals, drums, bass, guitars and more, on your own computer.">
+<meta property="og:image" content="https://sanket097-dot.github.io/unweave-app/mixer.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header>
+  <strong>Unweave</strong>
+  <nav><a href="#does">What it does</a><a href="#install">Install</a></nav>
+</header>
+<main>
+  <section class="hero">
+    <div class="pitch">
+      <h1>Pull any song apart</h1>
+      <p>Unweave splits a song into vocals, drums, bass, guitars and more, then hands you the faders.</p>
+      <div class="get">
+        <a class="button" href="UnweaveSetup.exe" download>Download for Windows</a>
+        <small>Free. Version 2.3.0, 20 MB.<br>Windows 10 or 11, 64-bit.</small>
+      </div>
+    </div>
+    <div class="desk">
+      <div id="faders"></div>
+      <div class="bar"><button id="play" type="button" aria-pressed="false">Play the loop</button><span>Drag the colours. This loop was made for the page, so you can try the faders before you install.</span></div>
+    </div>
+  </section>
+
+  <section id="does">
+    <h2>Take out a part, or keep only one</h2>
+    <img src="mixer.png" width="2660" height="1686" alt="The Unweave mixer, with a coloured fader for each instrument above the song's waveform" loading="lazy">
+    <dl>
+      <div><dt>Mute the singer</dt><dd>Get an instrumental, or the vocal by itself. Each part saves as MP3 or WAV.</dd></div>
+      <div><dt>Learn the riff</dt><dd>Loop four bars, slow it down and change the key. The chords show as it plays.</dd></div>
+      <div><dt>Record a live mix</dt><dd>Ride the faders while the song plays and save exactly what you did.</dd></div>
+      <div><dt>Split the drum kit</dt><dd>Extra split gives kick, snare, toms, hi-hat and cymbals their own faders.</dd></div>
+    </dl>
+  </section>
+
+  <section id="install">
+    <h2>Install it</h2>
+    <ol>
+      <li><b>Run UnweaveSetup.exe</b>Windows may say it protected your PC, because the app is new and isn't signed yet. Choose More info, then Run anyway.</li>
+      <li><b>Let it set up</b>The first time it opens, it downloads its audio engine, about 1 GB. PCs with an NVIDIA card get a faster one, about 3 GB.</li>
+      <li><b>Add a song</b>The first song also downloads the separation models, up to 1.8 GB. After that, files split without the internet.</li>
+    </ol>
+    <a class="button" href="UnweaveSetup.exe" download>Download for Windows</a>
+  </section>
+
+  <section id="know">
+    <h2>Good to know</h2>
+    <dl>
+      <div><dt>Your songs stay with you</dt><dd>The splitting happens on your computer. Your files aren't uploaded anywhere.</dd></div>
+      <div><dt>How long it takes</dt><dd>Usually a few minutes a song. Best quality and Extra split take much longer without an NVIDIA card.</dd></div>
+      <div><dt>What you need</dt><dd>About 10 GB of free space, and 8 GB of memory or more.</dd></div>
+      <div><dt>Where it struggles</dt><dd>Two busy guitars are hard to tell apart, and so are sounds that blend closely.</dd></div>
+      <div><dt>Had Stemdeck?</dt><dd>That was this app's old name. Install Unweave and it takes over, with your songs.</dd></div>
+      <div><dt>Use music you're allowed to</dt><dd>Splitting a song doesn't give you rights to it. Check before you publish a mix.</dd></div>
+    </dl>
+    <details><summary>Check the download</summary><p>SHA-256 of UnweaveSetup.exe 2.3.0:</p><code>3f1da9a874c8e6b0e9582966f5628ad5d4b1507cd30f6ebad9aef12585195918</code></details>
+  </section>
+</main>
+<footer><strong>Unweave</strong><a href="third-party.txt">Licences</a></footer>
+<script src="site.js"></script>
+</body>
+</html>
