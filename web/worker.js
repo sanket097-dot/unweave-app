@@ -19,24 +19,47 @@ const free = (...arrays) => { for (const a of arrays) if (a?.buffer?.transfer &&
 const here = (name) => new URL(name, import.meta.url);
 
 /* ---------- downloads, kept for next time ---------- */
+/** Opens a downloaded file. It goes straight to storage: a phone may not have room for copies in memory. */
 async function get({ url, size, sha }) {
-  const shelf = await caches.open("unweave-model-1").catch(() => null);
-  const kept = await shelf?.match(url);
-  if (kept) return new Uint8Array(await kept.arrayBuffer());
-  let reply;
-  try { reply = await fetch(url); } catch { throw new Error("The download stopped. Check your connection and try again."); }
-  if (!reply.ok) throw new Error(`The download failed (${reply.status}). Try again in a few minutes.`);
-  const all = new Uint8Array(size), reader = reply.body.getReader();
-  let at = 0;
-  for (let r; !(r = await reader.read()).done; at += r.value.length) {
-    if (at + r.value.length > size) throw new Error("The download was not the expected file. Try again later.");
-    all.set(r.value, at);
-    postMessage({ stage: "load", part: (at + r.value.length) / size, mb: size / 1e6 });
+  const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("model", { create: true });
+  const file = await open(dir, sha.slice(0, 16));
+  try {
+    if (file.getSize() === size + 1) return file; // the extra byte says it was checked
+    const shelf = await caches.open("unweave-model-1").catch(() => null); // where the first version kept it
+    let reply = await shelf?.match(url), at = 0;
+    try { reply ??= await fetch(url); } catch { throw new Error("The download stopped. Check your connection and try again."); }
+    if (!reply.ok) throw new Error(`The download failed (${reply.status}). Try again in a few minutes.`);
+    file.truncate(0);
+    // Checked and stored 4 MB at a time, so the whole file is never in memory.
+    const checks = (await (await fetch(here("checks.json"))).json())[sha.slice(0, 16)], piece = new Uint8Array(4 << 20), reader = reply.body.getReader();
+    let fill = 0, number = 0;
+    const keep = async () => {
+      const part = piece.subarray(0, fill), sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", part))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      if (sum !== checks[number++]) { file.truncate(0); throw new Error("The download arrived damaged. Try again."); }
+      if (file.write(part, { at }) !== fill) throw new DOMException("full", "QuotaExceededError");
+      at += fill; fill = 0;
+      postMessage({ stage: "load", part: Math.min(1, at / size), mb: size / 1e6 });
+    };
+    for (;;) {
+      const r = await reader.read().catch(() => { throw new Error("The download stopped. Check your connection and try again."); });
+      if (r.done) break;
+      for (let from = 0; from < r.value.length; ) {
+        const n = Math.min(piece.length - fill, r.value.length - from);
+        piece.set(r.value.subarray(from, from + n), fill);
+        fill += n; from += n;
+        if (fill === piece.length) await keep();
+      }
+    }
+    if (fill) await keep();
+    if (at !== size) { file.truncate(0); throw new Error("The download was cut short. Try again."); }
+    free(piece);
+    file.write(new Uint8Array([1]), { at: size });
+    await shelf?.delete(url);
+    return file;
+  } catch (error) {
+    file.close();
+    throw error;
   }
-  const sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", all))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  if (sum !== sha) throw new Error("The download arrived damaged. Try again.");
-  await shelf?.put(url, new Response(all)).catch(() => {});
-  return all;
 }
 
 const wide = (() => { // 16-bit numbers to 32-bit ones
@@ -48,19 +71,21 @@ const wide = (() => { // 16-bit numbers to 32-bit ones
   return out;
 })();
 
-/** Lays the author's file out the way our version of the model reads it. */
+/** Lays the author's file out the way our version of the model reads it, one small piece at a time. */
 async function weights() {
-  const file = await get(WEIGHTS);
   const [recipe, extra] = await Promise.all([fetch(here("recipe.json")).then((r) => r.json()), fetch(here("waves.bin")).then((r) => r.arrayBuffer())]);
-  const half = new Uint16Array(file.buffer.slice(recipe.start)), own = new Uint16Array(extra), out = new Float32Array(recipe.total);
+  const file = await get(WEIGHTS), own = new Uint16Array(extra), out = new Float32Array(recipe.total);
   let at = 0;
   for (const [from, count, rows, cols, times = 1] of recipe.pieces) {
-    if (from < 0) for (let i = 0; i < count; i++) out[at + i] = wide[own[-1 - from + i]];
-    else if (rows) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out[at + c * rows + r] = wide[half[from + r * cols + c]] * times;
-    else for (let i = 0; i < count; i++) out[at + i] = wide[half[from + i]];
+    const half = from < 0 ? own.subarray(-1 - from) : new Uint16Array(count);
+    if (from >= 0) file.read(half, { at: recipe.start + from * 2 });
+    if (rows) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out[at + c * rows + r] = wide[half[r * cols + c]] * times;
+    else for (let i = 0; i < count; i++) out[at + i] = wide[half[i]];
     at += count;
+    if (from >= 0) free(half);
   }
-  free(half, file);
+  file.close();
+  free(own);
   return new Uint8Array(out.buffer);
 }
 
@@ -73,7 +98,9 @@ async function prepare(name, size) {
   model = null;
   const engine = ENGINES[name];
   if (!runtimes[name]) {
-    const wasm = await get(engine);
+    const file = await get(engine), wasm = new Uint8Array(engine.size);
+    file.read(wasm, { at: 0 });
+    file.close();
     const ort = await import(engine.code);
     ort.env.wasm.wasmBinary = wasm;
     ort.env.wasm.numThreads = name === "cpu" ? THREADS : 1;
@@ -111,7 +138,7 @@ async function open(dir, name) {
 const readInfo = (handle) => { const b = new Uint8Array(handle.getSize()); handle.read(b, { at: 0 }); return JSON.parse(new TextDecoder().decode(b)); };
 function writeInfo(handle, info) {
   const b = new TextEncoder().encode(JSON.stringify(info));
-  handle.truncate(b.length); handle.write(b, { at: 0 }); handle.flush();
+  handle.truncate(b.length); handle.write(b, { at: 0 }); // no flush: it is slow on phones, and a closed page keeps what was written
 }
 /** Stereo 16-bit sound, sample by sample, left then right. */
 function readSound(handle, from, count) {
@@ -146,15 +173,18 @@ async function store(data) {
   writeInfo(info, { id: data.id, name: data.name, frames: incoming.n, size: data.size, mean, level, chunk: 0, tries: 0, took: 0, added: Date.now() });
   info.close();
   incoming = null;
+  postMessage({ stage: "stored" });
 }
 
 /* ---------- the split ---------- */
-async function split(id, processor) {
+async function split(id, processor, crashed) {
   const dir = await folder(id), files = {};
   for (const name of ["info.json", "song.pcm", "vocals", "drums", "bass", "other", "guitar", "lead", "rhythm"]) files[name] = await open(dir, name);
   const info = readInfo(files["info.json"]);
-  // Two starts without getting anywhere: the graphics chip isn't up to it.
-  info.tries++;
+  // The page died more than twice without getting anywhere: the graphics chip isn't up to it.
+  // Before version 2 a locked screen could count as a broken graphics chip.
+  if (info.version !== 2) Object.assign(info, { version: 2, processor: false, engine: undefined, note: undefined, tries: 0 });
+  if (crashed) info.tries++;
   if (info.tries > 2 && !info.processor) { info.processor = true; info.size = "light"; info.chunk = 0; info.note = "graphics chip kept stopping"; }
   if (processor) { info.processor = true; info.note ??= processor; }
   writeInfo(files["info.json"], info);
@@ -174,7 +204,7 @@ async function split(id, processor) {
   const count = Math.max(1, Math.ceil((frames - N) / step) + 1);
   const sums = KEEP.map(() => new Float32Array(2 * N)), weight = new Float32Array(N);
   const times = { gpu: [], cpu: [] };
-  let clock = performance.now();
+  let clock = performance.now(), lap = clock;
   // Starting again: run the last finished piece once more, as the next one fades in over it.
   for (let c = Math.max(0, info.chunk - 1); c < count && info.chunk < count; c++) {
     const from = c * step, have = Math.min(N, frames - from), song = readSound(files["song.pcm"], from, have), mix = new Float32Array(2 * N);
@@ -221,17 +251,17 @@ async function split(id, processor) {
       const now = performance.now();
       info.took += (now - clock) / 1000; clock = now;
       info.chunk = c + 1; info.tries = 0;
-      for (const name of [...KEEP, "other"]) files[name].flush();
       writeInfo(files["info.json"], info);
     }
     for (const a of sums) { a.copyWithin(0, step, N); a.fill(0, N - step, N); a.copyWithin(N, N + step, 2 * N); a.fill(0, 2 * N - step); }
     weight.copyWithin(0, step); weight.fill(0, N - step);
-    const speed = times[engine].at(-1) / 1000;
-    postMessage({ stage: "split", part: (c + 1) / count, left: (count - c - 1) * speed, engine });
+    const now = performance.now(), pace = (now - lap) / 1000; // everything, not just the model
+    lap = now;
+    postMessage({ stage: "split", part: (c + 1) / count, left: (count - c - 1) * pace, engine, pace, rate: step / RATE / pace, note: info.note });
 
     // A weak graphics chip can lose to the processor. Time both once, keep the faster.
     if (choose && !info.engine && engine === "gpu" && times.gpu.length === 2) {
-      if (times.gpu[1] < 2500 || count - c < 8) info.engine = "gpu";
+      if (times.gpu[1] < 4000 || count - c < 8) info.engine = "gpu";
       else { postMessage({ stage: "compare" }); await use("cpu"); }
     } else if (choose && !info.engine && engine === "cpu" && times.cpu.length === 2 && times.gpu.length === 2) {
       info.engine = times.cpu[1] < times.gpu[1] ? "cpu" : "gpu";
@@ -268,7 +298,7 @@ async function split(id, processor) {
 
 let queue = Promise.resolve();
 onmessage = ({ data }) => {
-  queue = queue.then(() => (data.type === "store" ? store(data) : split(data.id, data.processor))).catch((error) => {
+  queue = queue.then(() => (data.type === "store" ? store(data) : split(data.id, data.processor, data.crashed))).catch((error) => {
     const full = error?.name === "QuotaExceededError";
     postMessage({ stage: "error", reason: full ? "There's not enough free space. Remove a song here or free up some storage, then try again." : String(error?.message || error) });
   });

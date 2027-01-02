@@ -101,7 +101,8 @@ async function fail(text) {
 
 function stop() {
   job++;
-  clearTimeout(watch);
+  delete localStorage.running;
+  clearInterval(watch);
   worker?.terminate();
   worker = null;
   lock?.release?.().catch(() => {});
@@ -141,7 +142,25 @@ async function begin(file) {
     start().postMessage({ type: "store", id, name, size, at, left, right, last: end === frames }, [left.buffer, right.buffer]);
   }
   song = null;
-  run({ id, name });
+  // The opened song takes a lot of memory and only a fresh page is sure to give it back.
+  worker.onmessage = ({ data }) => {
+    if (mine !== job) return;
+    if (data.stage === "error") return fail(data.reason);
+    sessionStorage.next = id;
+    location.reload();
+  };
+}
+
+/** Counts only seconds the page is really running: a locked phone is not a stuck chip. */
+function patience(giveUp) {
+  let seconds = 0, last = Date.now();
+  return setInterval(() => {
+    const now = Date.now();
+    if (now - last > 3000) seconds = 0; // just woke up, so give it a fresh start
+    else if (!document.hidden) seconds++;
+    last = now;
+    if (seconds >= PATIENCE) giveUp();
+  }, 1000);
 }
 
 async function run({ id, name }, processor) {
@@ -154,17 +173,20 @@ async function run({ id, name }, processor) {
   let what = "Getting ready";
   start().onmessage = ({ data }) => {
     if (mine !== job) return;
-    clearTimeout(watch);
-    if ((data.stage === "ready" || data.stage === "split") && data.engine === "gpu") watch = setTimeout(giveUp, PATIENCE * 1000);
+    clearInterval(watch);
+    if ((data.stage === "ready" || data.stage === "split") && data.engine === "gpu") watch = patience(giveUp);
     if (data.stage === "load") progress("Downloading the splitter", "Only the first time.", data.part, `${Math.round(data.part * data.mb)} of ${Math.round(data.mb)} MB`);
     if (data.stage === "ready" && what === "Getting ready") progress(what, "This can take a minute on a slower phone.", 0);
     if (data.stage === "compare") $("#detail").textContent = "Trying the processor too, to use whichever is faster.";
-    if (data.stage === "split") progress((what = "Splitting"), name, data.part * 0.97, data.left > 1 ? `About ${plain(data.left)} left` : "");
+    if (data.stage === "split") progress((what = "Splitting"), `${name}. ${data.engine === "gpu" ? "Graphics chip" : "Processor"}, ${data.rate.toFixed(1)}× song speed${data.note ? ` (${data.note})` : ""}`, data.part * 0.97, data.left > 1 ? `About ${plain(data.left)} left` : "");
     if (data.stage === "guitar") progress("Splitting the guitars", name, 0.97 + data.part * 0.03);
     if (data.stage === "error") fail(data.reason);
     if (data.stage === "done") { stop(); openSong(data.info); }
   };
-  worker.postMessage({ type: "split", id, processor });
+  // Still set from last time means the page died mid-song, rather than being stopped.
+  const crashed = localStorage.running === id;
+  localStorage.running = id;
+  worker.postMessage({ type: "split", id, processor, crashed });
 }
 
 async function openSong(info) {
@@ -297,10 +319,20 @@ $("#report").onclick = async () => {
 };
 
 /* ---------- start ---------- */
+if (sessionStorage.next) progress("Getting ready", "", 0);
 // The helper adds what browsers want before a page may use several cores. It needs one reload.
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => {
-    if (!crossOriginIsolated && !sessionStorage.again && !$("#start").hidden) { sessionStorage.again = 1; location.reload(); }
+    // iPhones and Macs use the graphics chip, so they need neither the cores nor the reload.
+    const apple = navigator.gpu && /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+    if (!apple && !crossOriginIsolated && !sessionStorage.again && !job) { sessionStorage.again = 1; location.reload(); }
   }).catch(() => {});
 }
-home();
+home().then(() => {
+  // The phone closed the page mid-song and opened it again: carry on without being asked.
+  const half = songs.find((song) => song.id === localStorage.running && !song.finished);
+  const next = songs.find((song) => song.id === sessionStorage.next);
+  delete sessionStorage.next;
+  if (next ?? (half && (half.tries ?? 0) < 4)) run(next ?? half);
+  document.documentElement.classList.remove("busy");
+});
